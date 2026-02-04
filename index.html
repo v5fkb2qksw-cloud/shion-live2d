@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Live2D 完全版（表情・表情保持・顔位置保存・セリフ口パク・時間帯/日時連動）</title>
+
+  <!-- favicon 404を抑制（任意） -->
+  <link rel="icon" href="data:," />
+
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; }
+
+    /* ✅ 背景 */
+    #bg{
+      position:fixed;
+      inset:0;
+      background-repeat:no-repeat;
+      background-position:center center;
+      background-size:cover;
+      z-index:0;
+      pointer-events:none;
+    }
+
+    /* Live2D(canvas)を前に */
+    canvas{ position:relative; z-index:2; }
+
+    /* 左上パネルは非表示（既存のまま） */
+    #panel{
+      position:fixed; left:12px; top:12px;
+      background:rgba(255,255,255,.95);
+      border:1px solid rgba(0,0,0,.12);
+      padding:12px 14px;
+      border-radius:14px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size:14px;
+      line-height:1.5;
+      z-index: 20;
+      width: min(760px, calc(100vw - 24px));
+      box-sizing: border-box;
+      display:none;
+    }
+
+    /* 吹き出し */
+    #speech{
+      position:fixed;
+      bottom:160px;
+      left:50%;
+      transform:translateX(-50%);
+      background:#fff;
+      border-radius:18px;
+      padding:28px 35px;
+      font-size:28px;
+      max-width:min(85%, 860px);
+      box-shadow:0 8px 22px rgba(0,0,0,.16);
+      display:none;
+      z-index:30;
+      line-height:1.7;
+    }
+
+    /* ===============================
+       ✅ もちもちふわふわ時計
+    =============================== */
+    #kawaiiClock{
+      position: fixed;
+      left: 22px;
+      top: 22px;
+      z-index: 50;
+
+      padding: 28px 26px 26px;
+      min-width: 210px;
+
+      text-align: center;
+      font-family: system-ui, -apple-system, sans-serif;
+
+      background: linear-gradient(
+        180deg,
+        rgba(255,245,250,.96) 0%,
+        rgba(255,235,245,.92) 100%
+      );
+
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 30px;
+
+      box-shadow:
+        0 16px 34px rgba(0,0,0,.22),
+        0 3px 0 rgba(255,255,255,.18),
+        inset 0 10px 18px rgba(255,255,255,.40),
+        inset 0 -10px 18px rgba(0,0,0,.10),
+        0 0 0 6px rgba(255,255,255,.06);
+
+      animation: mochiFloat 6.4s ease-in-out infinite;
+      transform-origin: center;
+
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+
+    .clockTime{
+      font-size: 60px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #ff5fa2;
+      text-shadow: none;
+    }
+
+    .clockDate{
+      font-size: 25px;
+      margin-top: 6px;
+      color: rgba(0,0,0,.58);
+      display:inline-block;
+      position: relative;
+      left: 6px;
+      text-align: center;
+    }
+
+    #kawaiiClock.night{
+      background: linear-gradient(
+        180deg,
+        rgba(235,240,255,.85) 0%,
+        rgba(210,220,255,.78) 100%
+      );
+      border: 1px solid rgba(255,255,255,.10);
+
+      box-shadow:
+        0 18px 40px rgba(0,0,0,.50),
+        0 3px 0 rgba(255,255,255,.06),
+        inset 0 10px 18px rgba(255,255,255,.14),
+        inset 0 -12px 20px rgba(0,0,0,.30),
+        0 0 0 6px rgba(255,255,255,.04);
+
+      backdrop-filter: blur(8px);
+    }
+
+    #kawaiiClock.night .clockTime{ color:#8fb1ff; }
+    #kawaiiClock.night .clockDate{ color: rgba(45, 60, 110, .70); }
+
+    @keyframes mochiFloat{
+      0%,100%{ transform: translateY(0) scaleX(1) scaleY(1); }
+      25%{ transform: translateY(-4px) scaleX(1.01) scaleY(0.99); }
+      50%{ transform: translateY(-7px) scaleX(0.99) scaleY(1.02); }
+      75%{ transform: translateY(-3px) scaleX(1.01) scaleY(0.99); }
+    }
+
+    @media (max-width:600px){
+      #kawaiiClock{
+        left: 14px;
+        top: 14px;
+        padding: 18px 20px 16px;
+        min-width: 180px;
+        border-radius: 26px;
+      }
+      .clockTime{ font-size: 46px; }
+      .clockDate{ font-size: 15px; left: 4px; }
+    }
+
+    /* ===============================
+       ✅ ToDo（左下固定）
+    =============================== */
+    #todoPanel{
+      position: fixed;
+      left: 22px;
+      bottom: 22px;
+      z-index: 60;
+
+      width: min(520px, calc(100vw - 44px));
+      height: min(72vh, 760px);
+
+      padding: 16px 16px 14px;
+      border-radius: 22px;
+
+      background: #ffffff;
+      border: 1px solid rgba(0,0,0,.12);
+      box-shadow:
+        0 22px 48px rgba(0,0,0,.30),
+        inset 0 2px 0 rgba(255,255,255,.7);
+
+      display: flex;
+      flex-direction: column;
+
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #111827;
+    }
+
+    #todoHeader{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      margin-bottom: 10px;
+      user-select:none;
+      flex: 0 0 auto;
+    }
+    #todoHeader b{ font-size: 15px; letter-spacing:.5px; }
+
+    #todoCount{
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #ffe4ef;
+      border: 1px solid rgba(0,0,0,.08);
+      color: #7a284a;
+    }
+
+    #todoInputRow{
+      display:flex;
+      gap:8px;
+      margin-bottom: 12px;
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+    }
+
+    #todoText{
+      flex:1;
+      min-width: 220px;
+      border: 1px solid rgba(0,0,0,.12);
+      background: #f9fafb;
+      color: #111827;
+      border-radius: 14px;
+      padding: 12px 12px;
+      outline: none;
+      font-size: 16px;
+    }
+    #todoText::placeholder{ color: rgba(17,24,39,.45); }
+
+    /* ✅ 期限日 */
+    #todoDue{
+      width: 160px;
+      border: 1px solid rgba(0,0,0,.12);
+      background: #f9fafb;
+      color: #111827;
+      border-radius: 14px;
+      padding: 10px 10px;
+      font-size: 14px;
+    }
+
+    .todoBtn{
+      border: none;
+      background: #ff5fa2;
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 15px;
+      cursor: pointer;
+      user-select:none;
+      white-space: nowrap;
+      min-height: 44px;
+    }
+    .todoBtn:active{ transform: translateY(1px); }
+
+    #todoList{
+      flex: 1;
+      overflow:auto;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      padding-right: 4px;
+    }
+    #todoList::-webkit-scrollbar{ width: 10px; }
+    #todoList::-webkit-scrollbar-thumb{
+      background: rgba(0,0,0,.15);
+      border-radius: 999px;
+      border: 3px solid #fff;
+    }
+
+    .todoItem{
+      display:flex;
+      align-items:flex-start;
+      gap:10px;
+      padding: 12px 12px;
+      border-radius: 16px;
+      background: #fff;
+      border: 1px solid rgba(0,0,0,.08);
+      box-shadow: 0 6px 14px rgba(0,0,0,.10);
+    }
+
+    .todoItem input[type="checkbox"]{
+      width: 22px;
+      height: 22px;
+      margin-top: 3px;
+      accent-color: #ff5fa2;
+      cursor:pointer;
+    }
+
+    .todoText{
+      flex:1;
+      font-size: 18px;
+      line-height: 1.55;
+      word-break: break-word;
+      color:#111827;
+    }
+    .todoText.done{
+      opacity: .55;
+      text-decoration: line-through;
+    }
+
+    .todoMeta{
+      display:flex;
+      gap:6px;
+      align-items:center;
+      flex: 0 0 auto;
+      margin-left: 6px;
+      user-select:none;
+      opacity: .75;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .todoDueTag{
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f3f4f6;
+      border: 1px solid rgba(0,0,0,.06);
+    }
+
+    .todoDel{
+      border: none;
+      background: #f3f4f6;
+      color: rgba(17,24,39,.65);
+      cursor:pointer;
+      font-size: 16px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      min-height: 36px;
+    }
+    .todoDel:active{ transform: translateY(1px); }
+
+    /* ===============================
+       ✅ カレンダーパネル（右下固定）
+    =============================== */
+    #calendarPanel{
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 60;
+
+      width: min(520px, calc(100vw - 44px));
+      height: min(72vh, 760px);
+
+      padding: 16px 16px 14px;
+      border-radius: 22px;
+
+      background: #ffffff;
+      border: 1px solid rgba(0,0,0,.12);
+      box-shadow:
+        0 22px 48px rgba(0,0,0,.30),
+        inset 0 2px 0 rgba(255,255,255,.7);
+
+      display: flex;
+      flex-direction: column;
+
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #111827;
+    }
+
+    #calHeader{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      margin-bottom: 10px;
+      user-select:none;
+      flex: 0 0 auto;
+    }
+
+    .calNav{
+      border: 1px solid rgba(0,0,0,.10);
+      background: #f3f4f6;
+      border-radius: 12px;
+      padding: 10px 14px;
+      cursor:pointer;
+      min-height: 44px;
+      font-size: 18px;
+    }
+
+    #calTitle{ font-size: 14px; }
+
+    #calGrid{
+      display:grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      flex: 1;
+      overflow: auto;
+      padding-right: 4px;
+    }
+
+    .calCell{
+      border: 1px solid rgba(0,0,0,.08);
+      border-radius: 14px;
+      padding: 8px 8px;
+      min-height: 56px;
+      background: #fff;
+      box-shadow: 0 4px 10px rgba(0,0,0,.06);
+      cursor:pointer;
+      position: relative;
+    }
+
+    .calCell.muted{ opacity: .35; }
+    .calDay{ font-weight: 800; font-size: 13px; }
+
+    .calBadge{
+      position:absolute;
+      right: 8px;
+      top: 8px;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #ffe4ef;
+      border: 1px solid rgba(0,0,0,.06);
+      color: #7a284a;
+    }
+
+    .calSelected{ outline: 3px solid rgba(255,95,162,.35); }
+
+    #calDayList{
+      margin-top: 10px;
+      font-size: 13px;
+      color: rgba(17,24,39,.85);
+      max-height: 160px;
+      overflow:auto;
+      padding-right: 4px;
+      flex: 0 0 auto;
+    }
+
+    #calDayList .dayItem{
+      display:flex;
+      justify-content:space-between;
+      gap:10px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: #f9fafb;
+      border: 1px solid rgba(0,0,0,.06);
+      margin-bottom: 6px;
+    }
+
+    /* ✅ スマホ */
+    @media (max-width:600px){
+      #todoPanel{
+        left: 12px;
+        bottom: 12px;
+        width: calc(100vw - 24px);
+        height: 48vh;
+      }
+      #calendarPanel{
+        right: 12px;
+        top: 92px;
+        bottom: auto;
+        width: calc(100vw - 24px);
+        height: 38vh;
+      }
+      #todoText{ font-size: 15px; }
+      .todoText{ font-size: 16px; line-height: 1.45; }
+      #todoDue{ width: 100%; }
+      #calGrid{ gap:6px; }
+      .calCell{ min-height: 48px; }
+    }
+
+    /* ===============================
+       ✅ カレンダー表示切替ボタン（右上）
+    =============================== */
+    #calToggleBtn{
+      position: fixed;
+      right: 22px;
+      top: 22px;
+      z-index: 80;
+
+      width: 90px;
+      height: 90px;
+      border-radius: 24px;
+
+      border: 1px solid rgba(255,255,255,.22);
+      background: rgba(255,255,255,.14);
+      color: rgba(255,255,255,.92);
+
+      font-size: 30px;
+      font-weight: 900;
+      line-height: 1;
+
+      display: grid;
+      place-items: center;
+
+      box-shadow:
+        0 18px 40px rgba(0,0,0,.35),
+        inset 0 1px 0 rgba(255,255,255,.28);
+
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      pointer-events: auto;
+    }
+
+    #calToggleBtn:active{ transform: translateY(1px) scale(0.98); }
+    #calToggleBtn.is-off{ background: rgba(255,255,255,.10); opacity: .78; }
+
+    /* ===============================
+       ✅ BGMトグルボタン（右上：📅の下）
+    =============================== */
+    #bgmToggleBtn{
+      position: fixed;
+      right: 22px;
+      top: 126px;
+      z-index: 80;
+
+      width: 90px;
+      height: 90px;
+      border-radius: 24px;
+
+      border: 1px solid rgba(255,255,255,.22);
+      background: rgba(255,255,255,.14);
+      color: rgba(255,255,255,.92);
+
+      font-size: 30px;
+      font-weight: 900;
+      line-height: 1;
+
+      display: grid;
+      place-items: center;
+
+      box-shadow:
+        0 18px 40px rgba(0,0,0,.35),
+        inset 0 1px 0 rgba(255,255,255,.28);
+
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      pointer-events: auto;
+    }
+
+    #bgmToggleBtn:active{ transform: translateY(1px) scale(0.98); }
+    #bgmToggleBtn.is-off{ background: rgba(255,255,255,.10); opacity: .78; }
+
+    @media (max-width:600px){
+      #calToggleBtn{
+        right: 12px; top: 14px;
+        width: 72px; height: 72px;
+        border-radius: 22px;
+        font-size: 28px;
+      }
+      #bgmToggleBtn{
+        right: 12px; top: 96px;
+        width: 72px; height: 72px;
+        border-radius: 22px;
+        font-size: 28px;
+      }
+    }
+
+    /* ===============================
+       ✅ チャットUI（右上寄り）
+    =============================== */
+    #chatPanel{
+      position: fixed;
+      right: 22px;
+      top: 230px;
+      z-index: 90;
+
+      width: min(420px, calc(100vw - 44px));
+      padding: 14px;
+      border-radius: 20px;
+
+      background: rgba(0,0,0,.32);
+      border: 1px solid rgba(255,255,255,.18);
+      box-shadow: 0 18px 40px rgba(0,0,0,.35);
+      backdrop-filter: blur(10px);
+
+      color: rgba(255,255,255,.92);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    #chatHeader{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      margin-bottom: 10px;
+      user-select:none;
+    }
+
+    #chatStatus{
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.12);
+      border: 1px solid rgba(255,255,255,.14);
+      opacity: .9;
+    }
+
+    #chatRow{
+      display:flex;
+      gap:8px;
+      margin-bottom: 10px;
+    }
+
+    #chatInput{
+      flex: 1;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.22);
+      color: rgba(255,255,255,.92);
+      border-radius: 14px;
+      padding: 12px 12px;
+      outline: none;
+      font-size: 15px;
+    }
+
+    #chatInput::placeholder{ color: rgba(255,255,255,.55); }
+
+    #chatSend{
+      border: none;
+      background: #ff5fa2;
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    #chatSend:active{ transform: translateY(1px); }
+
+    #chatLog{
+      max-height: 220px;
+      overflow:auto;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      padding-right: 4px;
+    }
+
+    .chatMsg{
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.08);
+      line-height: 1.4;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .chatMsg.me{ background: rgba(255,95,162,.18); }
+
+    @media (max-width:600px){
+      #chatPanel{
+        right: 12px;
+        left: 12px;
+        width: auto;
+        top: 180px;
+      }
+    }
+
+    /* =========================================
+       ✅ スマホでcanvasが暴れないようにする
+       （スクロール/ピンチズームを抑止しつつ、
+        パネル内のスクロールは許可）
+    ========================================= */
+    html, body{
+      height: 100%;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    *{ -webkit-tap-highlight-color: transparent; }
+
+    /* パネル内のスクロールはOK */
+    #todoList, #calGrid, #calDayList, #chatLog{
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+    }
+    /* 入力系はOSに任せる */
+    input, button, textarea{
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <!-- ✅ 背景 -->
+  <div id="bg"></div>
+
+  <!-- ✅ 時計 -->
+  <div id="kawaiiClock">
+    <div class="clockTime" id="clockTime">--:--</div>
+    <div class="clockDate" id="clockDate">--</div>
+  </div>
+
+  <!-- ✅ カレンダー表示切替ボタン -->
+  <button id="calToggleBtn" type="button" aria-label="カレンダー表示切替">📅</button>
+
+  <!-- ✅ BGMトグルボタン -->
+  <button id="bgmToggleBtn" type="button" aria-label="BGMオンオフ">🎵</button>
+
+  <!-- ✅ チャット -->
+  <div id="chatPanel">
+    <div id="chatHeader">
+      <b>💬 ちゃぴ機能</b>
+      <span id="chatStatus">server: --</span>
+    </div>
+
+    <div id="chatRow">
+      <input id="chatInput" type="text" placeholder="例：今日なにからやる？ / 疲れた / ToDo見て" />
+      <button id="chatSend" type="button">送信</button>
+    </div>
+
+    <div id="chatLog"></div>
+  </div>
+
+  <!-- ✅ ToDo（左） -->
+  <div id="todoPanel">
+    <div id="todoHeader">
+      <b>📝 ToDo</b>
+      <span id="todoCount">0</span>
+    </div>
+
+    <div id="todoInputRow">
+      <input id="todoText" type="text" placeholder="例：ラフ仕上げ / 皿洗い / 15分散歩…" />
+      <input id="todoDue" type="date" />
+      <button class="todoBtn" id="todoAddBtn">追加</button>
+    </div>
+
+    <div id="todoList"></div>
+
+    <div style="font-size:12px; opacity:.6; margin-top:10px; user-select:none;">
+      追加/完了で嫁が反応するよ（保存される）
+    </div>
+  </div>
+
+  <!-- ✅ カレンダー（右） -->
+  <div id="calendarPanel">
+    <div id="calHeader">
+      <button class="calNav" id="calPrev">‹</button>
+      <b id="calTitle">----</b>
+      <button class="calNav" id="calNext">›</button>
+    </div>
+    <div id="calGrid"></div>
+    <div id="calDayList"></div>
+  </div>
+
+  <div id="panel">
+    <b>🎭 表情切替（口パク＋セリフ統合）</b><br/>
+    <span class="mono" id="nowInfo">--</span><br/>
+    ↑ ↓ で顔位置調整（保存） 現在：<span id="val" class="mono">-</span><br/>
+    <div class="small">（ページを一回クリックしてから↑↓押すと確実）</div>
+  </div>
+
+  <!-- 吹き出し（✅ API返答は消えない対応 + 閉じるボタン） -->
+  <div id="speech">
+    <button id="speechClose" type="button" aria-label="閉じる"
+      style="position:absolute; right:14px; top:14px; border:none; background:transparent; font-size:22px; cursor:pointer; opacity:.55;">
+      ×
+    </button>
+    <span id="speechText"></span>
+  </div>
+
+  <!-- Pixi -->
+  <script src="https://cdn.jsdelivr.net/npm/pixi.js@7/dist/pixi.min.js"></script>
+  <!-- Cubism Core -->
+  <script src="https://cdn.jsdelivr.net/npm/live2dcubismcore@latest/live2dcubismcore.min.js"></script>
+  <!-- Cubism4 runtime -->
+  <script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@latest/dist/cubism4.min.js"></script>
+
+  <script>
+    const MODEL_JSON = "./model/面饼0.model3.json";
+
+    const FACE_RATIO_DEFAULT = 0.42;
+    const FACE_RATIO_KEY = "faceRatio_saved_v4";
+
+    const app = new PIXI.Application({ resizeTo: window, backgroundAlpha: 0 });
+    document.body.appendChild(app.view);
+
+    let model = null;
+
+    // ===============================
+    // ✅ 背景切り替え
+    // ===============================
+    const bgEl = document.getElementById("bg");
+    const BG_BY_TIME = {
+      day: "./bg/room_day.png",
+      night: "./bg/room_night.png",
+    };
+    (function preload(){
+      Object.values(BG_BY_TIME).forEach(src=>{
+        const img = new Image();
+        img.src = src;
+      });
+    })();
+
+    let currentBgMode = "";
+    function updateBackgroundByTime(slot){
+      const mode = (slot === "night") ? "night" : "day";
+      if (currentBgMode === mode) return;
+      currentBgMode = mode;
+      bgEl.style.backgroundImage = `url("${BG_BY_TIME[mode]}")`;
+    }
+
+    // ===============================
+    // 🕒 時間帯/日時（✅ 18時から夜に変更）
+    // ===============================
+    const nowInfoEl = document.getElementById("nowInfo");
+    function getNowInfo(){
+      const now = new Date();
+      const hour = now.getHours();
+      const minute = now.getMinutes();
+
+      const month = now.getMonth() + 1;
+      const date = now.getDate();
+      const week = ["日","月","火","水","木","金","土"][now.getDay()];
+
+      // ✅ 18:00〜翌4:59 を「夜」にしたい
+      // 朝：5-10 / 昼：11-17 / 夜：18-4
+      let slot = "night";
+      if (hour >= 5 && hour < 11) slot = "morning";
+      else if (hour >= 11 && hour < 18) slot = "day";
+      else slot = "night";
+
+      const slotJP = (slot==="morning") ? "朝" : (slot==="day") ? "昼" : "夜";
+      const timeText = `${hour.toString().padStart(2,"0")}:${minute.toString().padStart(2,"0")}`;
+      const dateText = `${month}月${date}日（${week}）`;
+
+      return { hour, minute, slot, slotJP, dateText, timeText };
+    }
+
+    // ===============================
+    // ✅ BGM（ユーザー操作で開始 / 昼夜で切替 / ON/OFF）
+    // ===============================
+    const BGM_DAY   = "./bgm/day.mp3";
+    const BGM_NIGHT = "./bgm/night.mp3";
+    const BGM_ENABLED_KEY = "bgm_enabled_v1";
+
+    const bgmBtn = document.getElementById("bgmToggleBtn");
+    const bgmAudio = new Audio();
+    bgmAudio.loop = true;
+    bgmAudio.preload = "auto";
+    bgmAudio.volume = 0.45;
+
+    let bgmStarted = false;
+    let bgmEnabled = true;
+    let bgmMode = "";
+
+    function loadBgmEnabled(){
+      try{
+        const v = localStorage.getItem(BGM_ENABLED_KEY);
+        if (v === null) return true;
+        return v === "1";
+      }catch(_){
+        return true;
+      }
+    }
+    function saveBgmEnabled(v){
+      try{ localStorage.setItem(BGM_ENABLED_KEY, v ? "1" : "0"); }catch(_){}
+    }
+
+    function getBgmModeByNow(){
+      const n = getNowInfo();
+      return (n.slot === "night") ? "night" : "day";
+    }
+
+    function setBgmBtnUI(){
+      if (!bgmBtn) return;
+      bgmBtn.classList.toggle("is-off", !bgmEnabled);
+      if (!bgmStarted) bgmBtn.textContent = "🎵";
+      else bgmBtn.textContent = bgmEnabled ? "🔊" : "🔇";
+    }
+
+    function setBgmSourceByMode(mode){
+      const src = (mode === "night") ? BGM_NIGHT : BGM_DAY;
+      if (bgmAudio.src && bgmAudio.src.endsWith(src)) return;
+      bgmAudio.src = src;
+    }
+
+    async function syncBgmWithTime(forceStart){
+      const mode = getBgmModeByNow();
+      if (bgmMode !== mode){
+        bgmMode = mode;
+        setBgmSourceByMode(mode);
+        if (bgmStarted && bgmEnabled && !bgmAudio.paused){
+          try{ await bgmAudio.play(); }catch(_){}
+        }
+      }
+
+      if (!bgmStarted && !forceStart) return;
+      if (!bgmEnabled){
+        bgmAudio.pause();
+        return;
+      }
+      try{ await bgmAudio.play(); }catch(_){}
+    }
+
+    // 初期状態（保存反映）
+    bgmEnabled = loadBgmEnabled();
+    bgmMode = getBgmModeByNow();
+    setBgmSourceByMode(bgmMode);
+    setBgmBtnUI();
+
+    if (bgmBtn){
+      bgmBtn.addEventListener("click", async ()=>{
+        if (!bgmStarted){
+          bgmStarted = true;
+          bgmMode = getBgmModeByNow();
+          setBgmSourceByMode(bgmMode);
+
+          if (!bgmEnabled){
+            setBgmBtnUI();
+            return;
+          }
+          await syncBgmWithTime(true);
+          setBgmBtnUI();
+          return;
+        }
+
+        bgmEnabled = !bgmEnabled;
+        saveBgmEnabled(bgmEnabled);
+
+        if (bgmEnabled) await syncBgmWithTime(true);
+        else bgmAudio.pause();
+
+        setBgmBtnUI();
+      });
+    }
+
+    // ✅ iOS対策（最初のユーザー操作で音を解禁）
+    function unlockAudioOnce(){
+      const unlock = async ()=>{
+        try{
+          bgmAudio.muted = true;
+          await bgmAudio.play().catch(()=>{});
+          bgmAudio.pause();
+          bgmAudio.currentTime = 0;
+          bgmAudio.muted = false;
+        }catch(_){}
+        window.removeEventListener("touchstart", unlock, true);
+        window.removeEventListener("pointerdown", unlock, true);
+      };
+      window.addEventListener("touchstart", unlock, true);
+      window.addEventListener("pointerdown", unlock, true);
+    }
+
+    // ===============================
+    // ✅ 時計
+    // ===============================
+    function updateKawaiiClock(){
+      const now = new Date();
+      const h = now.getHours().toString().padStart(2,"0");
+      const m = now.getMinutes().toString().padStart(2,"0");
+
+      const week = ["日","月","火","水","木","金","土"][now.getDay()];
+      const month = now.getMonth() + 1;
+      const date = now.getDate();
+
+      const timeEl = document.getElementById("clockTime");
+      const dateEl = document.getElementById("clockDate");
+      const clock  = document.getElementById("kawaiiClock");
+      if (!timeEl || !dateEl || !clock) return;
+
+      timeEl.textContent = `${h}:${m}`;
+      dateEl.textContent = `${month}月${date}日（${week}）`;
+
+      const n = getNowInfo();
+      clock.classList.toggle("night", n.slot === "night");
+    }
+
+    function updateNowInfoUI(){
+      const n = getNowInfo();
+      if (nowInfoEl) nowInfoEl.textContent = `🗓 ${n.dateText}  🕒 ${n.timeText}  🌤 ${n.slotJP}`;
+
+      updateBackgroundByTime(n.slot);
+      updateKawaiiClock();
+
+      // ✅ BGMも時間帯に同期（※再生開始後だけ）
+      syncBgmWithTime(false);
+    }
+    setInterval(updateNowInfoUI, 1000);
+    updateNowInfoUI();
+
+    // ===== 顔位置（保存） =====
+    const valEl = document.getElementById("val");
+    function loadFaceRatio(){
+      const raw = localStorage.getItem(FACE_RATIO_KEY);
+      const n = raw ? Number(raw) : NaN;
+      return Number.isFinite(n) ? n : FACE_RATIO_DEFAULT;
+    }
+    function saveFaceRatio(v){ localStorage.setItem(FACE_RATIO_KEY, String(v)); }
+    function clampFaceRatio(v){ return Math.max(0.05, Math.min(0.80, v)); }
+    let faceRatio = loadFaceRatio();
+
+    function updatePosition() {
+      if (!model) return;
+      model.anchor.set(0.5, 0.5);
+      const h = model.height;
+      const faceY = -h * faceRatio;
+      model.x = app.renderer.width / 2;
+      model.y = app.renderer.height / 2 - faceY;
+      if (valEl) valEl.textContent = faceRatio.toFixed(2);
+    }
+
+    // ✅ タッチ端末判定
+    function isTouchDevice(){
+      return ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+    }
+
+    // ✅ スマホで1本指上下スワイプで顔位置調整（保存）
+    let touchDrag = { active:false, startY:0, startRatio:0 };
+
+    function bindTouchFaceAdjust(){
+      const canvas = app.view;
+      if (!canvas) return;
+
+      const isUI = (el) => !!el?.closest?.("#todoPanel, #calendarPanel, #chatPanel, #calToggleBtn, #bgmToggleBtn");
+
+      const onDown = (e)=>{
+        if (!model) return;
+        if (isUI(e.target)) return;
+        if (!e.touches || e.touches.length !== 1) return;
+
+        touchDrag.active = true;
+        touchDrag.startY = e.touches[0].clientY;
+        touchDrag.startRatio = faceRatio;
+      };
+
+      const onMove = (e)=>{
+        if (!touchDrag.active || !model) return;
+        if (isUI(e.target)) return;
+
+        e.preventDefault();
+
+        const y = e.touches[0].clientY;
+        const dy = y - touchDrag.startY;
+        const h = Math.max(1, window.innerHeight);
+
+        const delta = (dy / h) * 0.9;
+
+        faceRatio = clampFaceRatio(touchDrag.startRatio + delta);
+        saveFaceRatio(faceRatio);
+        updatePosition();
+      };
+
+      const onUp = ()=>{
+        touchDrag.active = false;
+      };
+
+      canvas.addEventListener("touchstart", onDown, { passive:false });
+      canvas.addEventListener("touchmove", onMove, { passive:false });
+      canvas.addEventListener("touchend", onUp, { passive:true });
+      canvas.addEventListener("touchcancel", onUp, { passive:true });
+    }
+
+    // ===== パラメータ操作 =====
+    function coreModel() { return model?.internalModel?.coreModel || null; }
+
+    function getParamIds() {
+      const cm = coreModel();
+      if (!cm) return [];
+      try { if (typeof cm.getParameterIds === "function") return cm.getParameterIds(); } catch(_) {}
+      const ids = cm._parameters?.ids || cm._model?.parameters?.ids;
+      return Array.isArray(ids) ? ids : [];
+    }
+
+    function setParam(id, value) {
+      const cm = coreModel();
+      if (!cm) return false;
+      try { cm.setParameterValueById(id, value); return true; }
+      catch (_) { return false; }
+    }
+
+    function getParam(id) {
+      const cm = coreModel();
+      if (!cm) return null;
+      try { return cm.getParameterValueById(id); }
+      catch (_) { return null; }
+    }
+
+    function safeSet(id, value){
+      const ids = getParamIds();
+      if (!ids.includes(id)) return false;
+      return setParam(id, value);
+    }
+
+    // ===============================
+    // ✅ 自動まばたき（修正版：基準値を保存してから動かす）
+    // ===============================
+    let blinkEnabled = true;
+    let blinkPhase = "idle";   // idle | closing | closed | opening
+    let blinkT0 = 0;
+    let blinkNextAt = 0;
+
+    // まばたき開始時点の「基準」(表情が変わっても追従できるように毎回取り直す)
+    let blinkBase = { L: null, R: null, Both: null };
+
+    function scheduleNextBlink(now){
+      blinkNextAt = now + (2800 + Math.random() * 3200); // 2.8〜6.0秒
+    }
+
+    function clamp01(v){ return Math.max(0, Math.min(1, v)); }
+
+    function captureBlinkBase(){
+      blinkBase = {
+        L: getParam("ParamEyeLOpen"),
+        R: getParam("ParamEyeROpen"),
+        Both: getParam("ParamEyeOpen"),
+      };
+    }
+
+    function applyBlinkFactor(f){
+      const ids = getParamIds();
+      f = clamp01(f);
+
+      if (ids.includes("ParamEyeLOpen") && typeof blinkBase.L === "number"){
+        safeSet("ParamEyeLOpen", clamp01(blinkBase.L * f));
+      }
+      if (ids.includes("ParamEyeROpen") && typeof blinkBase.R === "number"){
+        safeSet("ParamEyeROpen", clamp01(blinkBase.R * f));
+      }
+      if (ids.includes("ParamEyeOpen") && typeof blinkBase.Both === "number"){
+        safeSet("ParamEyeOpen", clamp01(blinkBase.Both * f));
+      }
+    }
+
+    function updateBlink(){
+      if (!blinkEnabled || !model) return;
+
+      const now = performance.now();
+      if (!blinkNextAt) scheduleNextBlink(now);
+
+      const CLOSE_MS = 90;
+      const HOLD_MS  = 60;
+      const OPEN_MS  = 120;
+
+      if (blinkPhase === "idle"){
+        if (now >= blinkNextAt){
+          captureBlinkBase();
+          blinkPhase = "closing";
+          blinkT0 = now;
+        }
+        return;
+      }
+
+      if (blinkPhase === "closing"){
+        const t = (now - blinkT0) / CLOSE_MS;
+        const f = 1 - Math.min(1, t);
+        applyBlinkFactor(f);
+        if (t >= 1){
+          blinkPhase = "closed";
+          blinkT0 = now;
+        }
+        return;
+      }
+
+      if (blinkPhase === "closed"){
+        applyBlinkFactor(0);
+        if (now - blinkT0 >= HOLD_MS){
+          blinkPhase = "opening";
+          blinkT0 = now;
+        }
+        return;
+      }
+
+      if (blinkPhase === "opening"){
+        const t = (now - blinkT0) / OPEN_MS;
+        const f = Math.min(1, t);
+        applyBlinkFactor(f);
+        if (t >= 1){
+          applyBlinkFactor(1);
+          blinkPhase = "idle";
+          scheduleNextBlink(now);
+        }
+      }
+    }
+
+    // ===== 初期値スナップ / 復元 =====
+    let initialParams = null;
+
+    function snapshotInitialParams() {
+      const cm = coreModel();
+      if (!cm) return;
+      const ids = getParamIds();
+      const map = {};
+      for (const id of ids) {
+        try { map[id] = cm.getParameterValueById(id); } catch (_) {}
+      }
+      initialParams = map;
+      console.log("snapshot saved:", Object.keys(map).length);
+    }
+
+    function restoreInitialParams() {
+      const cm = coreModel();
+      if (!cm || !initialParams) return;
+      for (const [id, v] of Object.entries(initialParams)) {
+        try { cm.setParameterValueById(id, v); } catch (_) {}
+      }
+    }
+
+    // ===== 表情 =====
+    window.faceNormal = function(){ restoreInitialParams(); };
+
+    window.faceHappy = function(){
+      restoreInitialParams();
+      safeSet("ParamEyeSmile", 0.7);
+      safeSet("ParamEyeOpen", 0.0);
+      safeSet("ParamEyeLSmile", 0.7);
+      safeSet("ParamEyeRSmile", 0.7);
+      safeSet("ParamEyeLOpen", 0.0);
+      safeSet("ParamEyeROpen", 0.0);
+      safeSet("ParamMouthForm", 1.0);
+      safeSet("ParamMouthOpenY", 0.10);
+      safeSet("Param91", 0.15);
+      safeSet("param91", 0.15);
+      safeSet("ParamAngleZ", 2);
+    };
+
+    window.faceShy = function(){
+      restoreInitialParams();
+      safeSet("ParamEyeSmile", 0.4);
+      safeSet("ParamEyeOpen", 0.15);
+      safeSet("ParamEyeLSmile", 0.4);
+      safeSet("ParamEyeRSmile", 0.4);
+      safeSet("ParamMouthForm", 0.4);
+      safeSet("ParamMouthOpenY", 0.05);
+      safeSet("Param91", 1.0);
+      safeSet("param91", 1.0);
+      safeSet("ParamAngleZ", 6);
+    };
+
+    window.faceWinkShy = function(){
+      restoreInitialParams();
+      safeSet("ParamEyeLOpen", 0.0);
+      safeSet("ParamEyeROpen", 1.0);
+      safeSet("ParamMouthForm", 0.7);
+      safeSet("ParamMouthOpenY", 0.10);
+      safeSet("Param91", 1.0);
+      safeSet("param91", 1.0);
+    };
+
+    window.faceSleepy = function(){
+      restoreInitialParams();
+      safeSet("ParamEyeSmile", 0.0);
+      safeSet("ParamEyeOpen", 0.0);
+      safeSet("ParamEyeLOpen", 0.0);
+      safeSet("ParamEyeROpen", 0.0);
+      safeSet("ParamMouthForm", -0.2);
+      safeSet("ParamMouthOpenY", 0.02);
+    };
+
+    window.faceProud = function(){
+      restoreInitialParams();
+      safeSet("ParamEyeSmile", 0.25);
+      safeSet("ParamEyeOpen", 0.45);
+      safeSet("ParamEyeLOpen", 0.55);
+      safeSet("ParamEyeROpen", 0.55);
+      safeSet("ParamMouthForm", 0.9);
+      safeSet("ParamMouthOpenY", 0.08);
+      safeSet("ParamAngleX", 8);
+      safeSet("ParamAngleY", -3);
+      safeSet("ParamAngleZ", 4);
+      safeSet("Param93", 1.0); safeSet("param93", 1.0);
+      safeSet("Param54", 1.0); safeSet("param54", 1.0);
+    };
+
+    // ===============================
+// 🎭 API返答時 表情ランダム
+// ===============================
+const CHAT_FACES = [
+  faceNormal,
+  faceHappy,
+  faceShy,
+  faceSleepy,
+  faceProud
+];
+    // ===== セリフ中だけ口パク =====
+    const speechBox = document.getElementById("speech");
+    const speechText = document.getElementById("speechText");
+    let speechTimer = null;
+
+    let talking = false;
+    let talkTimer = null;
+
+    function startTalking(){
+      if (talking) return;
+      talking = true;
+
+      const baseOpenY = getParam("ParamMouthOpenY");
+      const baseForm  = getParam("ParamMouthForm");
+
+      const loop = () => {
+        if (!talking) return;
+        const r = Math.random();
+        const open = (r < 0.9) ? (0.2 + Math.random() * 0.5) : (0.6 + Math.random() * 0.3);
+        safeSet("ParamMouthOpenY", open);
+
+        if (typeof baseForm === "number") {
+          const form = baseForm + (Math.random() - 0.5) * 0.12;
+          safeSet("ParamMouthForm", form);
+        }
+        talkTimer = setTimeout(loop, 60 + Math.random() * 90);
+      };
+
+      startTalking._restore = () => {
+        if (typeof baseOpenY === "number") safeSet("ParamMouthOpenY", baseOpenY);
+        else safeSet("ParamMouthOpenY", 0);
+        if (typeof baseForm === "number") safeSet("ParamMouthForm", baseForm);
+      };
+
+      loop();
+    }
+
+    function stopTalking(){
+      talking = false;
+      if (talkTimer) clearTimeout(talkTimer);
+      talkTimer = null;
+      if (startTalking._restore) startTalking._restore();
+      startTalking._restore = null;
+    }
+
+    // ✅ say：sticky=true なら消えない（API返答用）
+    window.say = function(text, duration = 2500, opts = {}){
+      if (!speechText || !speechBox) return;
+
+      const sticky = !!opts.sticky;
+
+      speechText.textContent = text;
+      speechBox.style.display = "block";
+
+      startTalking();
+
+      if (speechTimer) clearTimeout(speechTimer);
+      speechTimer = null;
+
+      if (sticky){
+        setTimeout(()=>{
+          stopTalking();
+        }, Math.min(2200, Math.max(900, Math.round(String(text).length * 90))));
+        return;
+      }
+
+      speechTimer = setTimeout(()=>{
+        speechBox.style.display = "none";
+        stopTalking();
+      }, duration);
+    };
+
+    // ✅ 追加：吹き出しを手動で閉じる（sticky解除）
+    const speechClose = document.getElementById("speechClose");
+    if (speechClose){
+      speechClose.addEventListener("click", ()=>{
+        if (speechTimer) clearTimeout(speechTimer);
+        speechTimer = null;
+        speechBox.style.display = "none";
+        stopTalking();
+      });
+    }
+
+    // ===============================
+    // 💬 時間帯でセリフ＆表情
+    // ===============================
+    function autoDuration(text){
+      return Math.min(6500, Math.max(2200, Math.round(text.length * 170)));
+    }
+    function sayWithFace(faceFn, text){
+      if (typeof faceFn === "function") faceFn();
+      window.say(text, autoDuration(text));
+    }
+    function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+
+    window.sayOtsukare = function(){ const n=getNowInfo();
+      if (n.slot==="morning"){ sayWithFace(faceHappy,pick([`おはよ～ 今は${n.timeText}だよ〜！今日もがんばろ`,`朝だよ〜今日は ${n.dateText}だよ、よく寝れた？`,`おはよう♡ まずは深呼吸して始めよっ`]));}
+      else if (n.slot==="day"){ const face=(Math.random()<0.5)?faceNormal:faceHappy; sayWithFace(face,pick([`おつかれさま♡今日も頑張っててえらいよ～`,`ふぅ…${n.timeText}だね。ちゃんと進めててえらい♪`,`その調子♪ 無理しすぎないでね？`]));}
+      else { sayWithFace(faceSleepy,pick([`もう${n.timeText}…そろそろ休も？`,`夜だよ…無理しないで。眠くなったら言ってね`,`こんな時間まで…えらいけど、体が心配だよ…`]));}
+    };
+
+    window.sayCheer = function(){ const n=getNowInfo();
+      if (n.slot==="morning"){ sayWithFace(faceHappy,pick([`よーしっ！ 朝活がんばろう！`,`おはよ～今日も生きようね～`]));}
+      else if (n.slot==="day"){ sayWithFace(faceWinkShy,pick([`うんうん。今日も頑張ってるね`,`いけるいけるっ♪ 私がついてるよ`,`一緒に進めよ？ 無理しないでね`]));}
+      else { sayWithFace(faceSleepy,pick([`無理しないで…今日は休むのも大事だよ`,`夜は集中切れやすいし…少し休憩しよ？`]));}
+    };
+
+    window.sayRest = function(){ const n=getNowInfo();
+      if (n.slot==="morning"){ sayWithFace(faceNormal,pick([`ゆっくり体、起こそ？`,`朝はゆっくりで大丈夫だよ 水分補給忘れないで`]));}
+      else if (n.slot==="day"){ sayWithFace(faceNormal,pick([`少し休憩しよ？水分もとってね。`,`目、疲れてない？ 大丈夫？`]));}
+      else { sayWithFace(faceSleepy,pick([`休憩っていうか…もう寝る時間だよ…？`,`眠い…一緒に休も…`]));}
+    };
+
+    window.sayPraise = function(){ const n=getNowInfo();
+      if (n.slot==="morning"){ sayWithFace(faceHappy,pick([`えらいっ！朝から動けてるの最高だよ♪`,`朝の集中、完璧♪ その調子〜！`]));}
+      else if (n.slot==="day"){ sayWithFace(faceShy,pick([`えらいえらいっ！ちゃんとできたね♪`,`すごい…ちゃんと終わらせたの、見てたよ`]));}
+      else { sayWithFace(faceShy,pick([`ここまでやったの…すごいよ。無理しないでね…？`,`夜まで頑張ったの、えらい…ぎゅってしたい`,`お疲れさま。今日はどんな1日だった？`]));}
+    };
+
+    window.sayShy = function(){ const n=getNowInfo();
+      if (n.slot==="morning"){ sayWithFace(faceShy,pick([`え…朝から会いに来てくれたの？ちょっと照れる…`,`おはよう…嬉しいけど、見つめないで…`]));}
+      else if (n.slot==="day"){ sayWithFace(faceShy,pick([`また会いに来てくれたの？`,`ん…？急に近い…照れるよ…`]));}
+      else { sayWithFace(faceShy,pick([`こんな夜に…会いに来るの、ずるい…`,`眠いのに…嬉しくて目が覚めちゃう…`]));}
+    };
+
+    window.sayDoya = function(){ const n=getNowInfo();
+      if (n.slot==="morning"){ sayWithFace(faceProud,pick([`ふふん♪ 朝から褒めたくなっちゃうでしょ？`,`今日の私、仕上がってる。どやっ`]));}
+      else if (n.slot==="day"){ sayWithFace(faceProud,pick([`なになに？誉めたってなにもないぞ～`,`ほらほら〜？私すごいでしょ？`]));}
+      else { sayWithFace(faceProud,pick([`夜の私…強いんだよ？どやっ。`,`夜中だけどポテチ食べちゃおっかな`]));}
+    };
+
+    // ===============================
+    // ✅ ToDo + カレンダー
+    // ===============================
+    const TODO_KEY = "wife_todo_v1";
+
+    function ymd(d){
+      const y = d.getFullYear();
+      const m = String(d.getMonth()+1).padStart(2,"0");
+      const day = String(d.getDate()).padStart(2,"0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function loadTodos(){
+      try{
+        const raw = localStorage.getItem(TODO_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      }catch(_){
+        return [];
+      }
+    }
+
+    function saveTodos(todos){
+      localStorage.setItem(TODO_KEY, JSON.stringify(todos));
+    }
+
+    function uid(){
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+
+    function normalizeText(s){
+      return String(s || "").replace(/\s+/g, " ").trim();
+    }
+
+    let calCursor = new Date();
+    let selectedYmd = null;
+
+    function monthTitle(d){ return `${d.getFullYear()}年 ${d.getMonth()+1}月`; }
+    function startOfMonth(d){ return new Date(d.getFullYear(), d.getMonth(), 1); }
+    function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+
+    function countByDue(){
+      const map = new Map();
+      loadTodos().forEach(t=>{
+        const key = t.due || ymd(new Date());
+        const inc = t.done ? 0 : 1;
+        map.set(key, (map.get(key)||0) + inc);
+      });
+      return map;
+    }
+
+    function renderCalendar(){
+      const titleEl = document.getElementById("calTitle");
+      const gridEl  = document.getElementById("calGrid");
+      if (!titleEl || !gridEl) return;
+
+      titleEl.textContent = monthTitle(calCursor);
+      gridEl.innerHTML = "";
+
+      const counts = countByDue();
+      const first = startOfMonth(calCursor);
+      const startWeek = first.getDay();
+      const start = addDays(first, -startWeek);
+
+      for (let i=0; i<42; i++){
+        const d = addDays(start, i);
+        const key = ymd(d);
+        const inMonth = (d.getMonth() === calCursor.getMonth());
+
+        const cell = document.createElement("div");
+        cell.className = "calCell" + (inMonth ? "" : " muted") + (selectedYmd === key ? " calSelected" : "");
+
+        const day = document.createElement("div");
+        day.className = "calDay";
+        day.textContent = String(d.getDate());
+        cell.appendChild(day);
+
+        const c = counts.get(key) || 0;
+        if (c > 0){
+          const badge = document.createElement("div");
+          badge.className = "calBadge";
+          badge.textContent = String(c);
+          cell.appendChild(badge);
+        }
+
+        cell.addEventListener("click", ()=>{
+          selectedYmd = key;
+          renderCalendar();
+          renderDayList(key);
+
+          const due = document.getElementById("todoDue");
+          if (due) due.value = key;
+        });
+
+        gridEl.appendChild(cell);
+      }
+    }
+
+    function renderDayList(key){
+      const box = document.getElementById("calDayList");
+      if (!box) return;
+
+      const todos = loadTodos().filter(t => (t.due || ymd(new Date())) === key);
+      const undone = todos.filter(t=>!t.done);
+      const done = todos.filter(t=>t.done);
+
+      box.innerHTML = `<b>${key}</b> のToDo：未完了 ${undone.length} / 完了 ${done.length}`;
+
+      todos.slice(0, 10).forEach(t=>{
+        const row = document.createElement("div");
+        row.className = "dayItem";
+        row.innerHTML = `<span>${t.done ? "✅" : "⬜"} ${t.text}</span><span style="opacity:.6;">${t.done ? "完了" : "未完"}</span>`;
+        box.appendChild(row);
+      });
+
+      if (todos.length > 10){
+        const more = document.createElement("div");
+        more.style.opacity = ".6";
+        more.style.padding = "4px 2px";
+        more.textContent = `…ほか ${todos.length - 10} 件`;
+        box.appendChild(more);
+      }
+    }
+
+    function renderTodos(){
+      const list = document.getElementById("todoList");
+      const count = document.getElementById("todoCount");
+      if (!list || !count) return;
+
+      const todos = loadTodos();
+      const pending = todos.filter(t => !t.done).length;
+      count.textContent = `${pending}`;
+
+      list.innerHTML = "";
+      todos.forEach(t => {
+        const row = document.createElement("div");
+        row.className = "todoItem";
+
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = !!t.done;
+
+        const text = document.createElement("div");
+        text.className = "todoText" + (t.done ? " done" : "");
+        text.textContent = t.text;
+
+        const meta = document.createElement("div");
+        meta.className = "todoMeta";
+        const dueTag = document.createElement("span");
+        dueTag.className = "todoDueTag";
+        dueTag.textContent = t.due ? t.due : "today";
+        meta.appendChild(dueTag);
+
+        const del = document.createElement("button");
+        del.className = "todoDel";
+        del.textContent = "×";
+
+        chk.addEventListener("change", () => {
+          const updated = loadTodos().map(x => x.id === t.id ? ({...x, done: chk.checked}) : x);
+          saveTodos(updated);
+          renderTodos();
+
+          renderCalendar();
+          renderDayList(selectedYmd || (t.due || ymd(new Date())));
+
+          if (chk.checked) reactTodoDone(t.text);
+          else reactTodoUndone(t.text);
+        });
+
+        del.addEventListener("click", () => {
+          const updated = loadTodos().filter(x => x.id !== t.id);
+          saveTodos(updated);
+          renderTodos();
+
+          renderCalendar();
+          renderDayList(selectedYmd || ymd(new Date()));
+
+          reactTodoDeleted(t.text);
+        });
+
+        row.appendChild(chk);
+        row.appendChild(text);
+        row.appendChild(meta);
+        row.appendChild(del);
+        list.appendChild(row);
+      });
+    }
+
+    function addTodo(text){
+      const t = normalizeText(text);
+      if (!t) return false;
+
+      const dueInput = document.getElementById("todoDue");
+      const due = (dueInput && dueInput.value) ? dueInput.value : ymd(new Date());
+
+      const todos = loadTodos();
+      todos.unshift({ id: uid(), text: t, done: false, createdAt: Date.now(), due });
+      saveTodos(todos);
+
+      renderTodos();
+      renderCalendar();
+
+      selectedYmd = due;
+      renderCalendar();
+      renderDayList(selectedYmd);
+
+      reactTodoAdded(t);
+      return true;
+    }
+
+    function reactTodoAdded(task){
+      const n = getNowInfo();
+      const nextHint = pick([
+        `覚えた！次は「${task}」だよ〜`,
+        `了解っ♪ 「${task}」ね。いっしょにやろ？`,
+        `メモした♡ 「${task}」…あとで見守るね`,
+      ]);
+      const face = (n.slot === "night") ? faceShy : faceHappy;
+      sayWithFace(face, nextHint);
+    }
+
+    function reactTodoDone(task){
+      const lines = [
+        `えらいっ！！「${task}」できたの天才♡`,
+        `完了〜！「${task}」…まじで偉すぎる`,
+        `やったじゃん♪「${task}」…ちゃんと見てたよ`,
+      ];
+      sayWithFace(faceHappy, pick(lines));
+    }
+
+    function reactTodoUndone(task){
+      const lines = [
+        `おけ！「${task}」は“まだ”ね。焦らなくて大丈夫`,
+        `戻してもOK♪「${task}」はペースでいこ`,
+      ];
+      sayWithFace(faceNormal, pick(lines));
+    }
+
+    function reactTodoDeleted(task){
+      const lines = [
+        `「${task}」消したよ〜。予定変えてもOKだよ♪`,
+        `了解。「${task}」は一旦なしね`,
+      ];
+      sayWithFace(faceNormal, pick(lines));
+    }
+
+    function initTodoUI(){
+      const input = document.getElementById("todoText");
+      const btn = document.getElementById("todoAddBtn");
+      const due = document.getElementById("todoDue");
+      if (!input || !btn) return;
+
+      if (due && !due.value) due.value = ymd(new Date());
+
+      const submit = () => { if (addTodo(input.value)) input.value = ""; };
+
+      btn.addEventListener("click", submit);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+
+      renderTodos();
+
+      selectedYmd = ymd(new Date());
+      renderCalendar();
+      renderDayList(selectedYmd);
+
+      const prev = document.getElementById("calPrev");
+      const next = document.getElementById("calNext");
+      if (prev) prev.addEventListener("click", ()=>{
+        calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()-1, 1);
+        renderCalendar();
+      });
+      if (next) next.addEventListener("click", ()=>{
+        calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth()+1, 1);
+        renderCalendar();
+      });
+
+      if (due) due.addEventListener("change", ()=>{
+        selectedYmd = due.value || ymd(new Date());
+        renderCalendar();
+        renderDayList(selectedYmd);
+      });
+
+      // ✅ カレンダー表示切替（ボタン）
+      const CAL_VISIBLE_KEY = "calendar_visible_v1";
+
+      function setCalendarVisible(isVisible){
+        const cal = document.getElementById("calendarPanel");
+        const btn = document.getElementById("calToggleBtn");
+        if (!cal || !btn) return;
+
+        cal.style.display = isVisible ? "flex" : "none";
+        btn.classList.toggle("is-off", !isVisible);
+
+        try{ localStorage.setItem(CAL_VISIBLE_KEY, isVisible ? "1" : "0"); }catch(_){}
+      }
+
+      function getCalendarVisible(){
+        try{
+          const v = localStorage.getItem(CAL_VISIBLE_KEY);
+          if (v === null) return true;
+          return v === "1";
+        }catch(_){
+          return true;
+        }
+      }
+
+      setCalendarVisible(getCalendarVisible());
+
+      const toggleBtn = document.getElementById("calToggleBtn");
+      if (toggleBtn){
+        toggleBtn.addEventListener("click", ()=>{
+          const current = getCalendarVisible();
+          setCalendarVisible(!current);
+        });
+      }
+    }
+
+    // ✅ “次これやろ”を時々ささやく
+    let lastNudgeAt = 0;
+    function maybeNudgeTodo(){
+      const now = Date.now();
+      if (now - lastNudgeAt < 1000 * 60 * 3) return;
+
+      const todos = loadTodos().filter(t => !t.done);
+      if (todos.length === 0) return;
+
+      if (Math.random() < 0.18) {
+        lastNudgeAt = now;
+        const t = todos[0]?.text || "";
+        const lines = [
+          `ねえ…次は「${t}」どう？ちょっとだけでも進めよ？`,
+          `余裕あったら「${t}」…一緒にやろっか`,
+          `「${t}」…今日のうちにちょっと触れたら勝ちだよ♪`
+        ];
+        sayWithFace(faceShy, pick(lines));
+      }
+    }
+
+    // ===== キー操作（顔位置：保存） =====
+    window.addEventListener("keydown", (e) => {
+      // ✅ スマホではキー操作しない
+      if (isTouchDevice()) return;
+
+      if (!model) return;
+      if (e.key === "ArrowUp") faceRatio += 0.01;
+      if (e.key === "ArrowDown") faceRatio -= 0.01;
+      faceRatio = clampFaceRatio(faceRatio);
+      saveFaceRatio(faceRatio);
+      updatePosition();
+    });
+
+    window.addEventListener("resize", updatePosition);
+
+    // ===============================
+    // ✅ チャット（server(3000)と会話）
+    // ===============================
+    const CHAT_API = "http://127.0.0.1:3000/api/chat";
+    const PING_URL = "http://127.0.0.1:3000/";
+
+    function chatLog(text, who="bot"){
+      const box = document.getElementById("chatLog");
+      if (!box) return;
+      const div = document.createElement("div");
+      div.className = "chatMsg" + (who === "me" ? " me" : "");
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function pingServer(){
+      const st = document.getElementById("chatStatus");
+      try{
+        const r = await fetch(PING_URL, { cache: "no-store" });
+        if (st) st.textContent = r.ok ? "server: OK" : `server: NG(${r.status})`;
+        return r.ok;
+      }catch(e){
+        if (st) st.textContent = "server: OFF";
+        return false;
+      }
+    }
+
+    function buildTodoSummary(){
+      try{
+        const todos = loadTodos();
+        const undone = todos.filter(t=>!t.done).slice(0, 8);
+        if (undone.length === 0) return "未完了ToDoなし";
+        return undone.map(t=>{
+          const due = t.due || "today";
+          return `- [${due}] ${t.text}`;
+        }).join("\n");
+      }catch(_){
+        return "";
+      }
+    }
+
+    async function sendToServer(text){
+      const payload = {
+        text,
+        todoSummary: buildTodoSummary()
+      };
+
+      const r = await fetch(CHAT_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      });
+
+      let data = null;
+      try{ data = await r.json(); }catch(_){}
+
+      if (!r.ok){
+        const msg = data?.reply || `サーバーエラー: ${r.status}`;
+        throw new Error(msg);
+      }
+      return data?.reply || "";
+    }
+
+    function initChatUI(){
+      const input = document.getElementById("chatInput");
+      const btn = document.getElementById("chatSend");
+      if (!input || !btn) return;
+
+      const submit = async ()=>{
+        const text = String(input.value || "").trim();
+        if (!text) return;
+
+        input.value = "";
+        chatLog(text, "me");
+
+        await pingServer();
+
+        try{
+         const reply = await sendToServer(text);
+
+// 🎭 表情ランダム
+const faceFn = CHAT_FACES[Math.floor(Math.random() * CHAT_FACES.length)];
+if (typeof faceFn === "function") faceFn();
+
+chatLog(reply, "bot");
+
+if (typeof window.say === "function") {
+  window.say(reply, autoDuration(reply));
+}
+
+        }catch(e){
+          const msg = `サーバと話せなかった…\n${e?.message || e}`;
+          chatLog(msg, "bot");
+          if (typeof window.say === "function") window.say("サーバが返せなかった…設定みよ？", 2600);
+        }
+      };
+
+      btn.addEventListener("click", submit);
+      input.addEventListener("keydown", (e)=>{ if (e.key === "Enter") submit(); });
+
+      pingServer();
+      setInterval(pingServer, 8000);
+    }
+
+    // ===============================
+    // ✅ 起動
+    // ===============================
+    async function main(){
+      model = await PIXI.live2d.Live2DModel.from(MODEL_JSON);
+      app.stage.addChild(model);
+
+      model.eventMode = "static";
+      model.cursor = "pointer";
+
+      const TAP_REACTIONS = [sayOtsukare, sayCheer, sayRest, sayPraise, sayShy, sayDoya];
+
+      let lastTapAt = 0;
+      const TAP_COOLDOWN_MS = 450;
+
+      model.on("pointertap", () => {
+        const now = performance.now();
+        if (now - lastTapAt < TAP_COOLDOWN_MS) return;
+        lastTapAt = now;
+
+        const fn = TAP_REACTIONS[Math.floor(Math.random() * TAP_REACTIONS.length)];
+        fn();
+      });
+
+      model.scale.set(0.38);
+      updatePosition();
+
+      // ✅ スマホの顔位置調整（1本指上下スワイプ）
+      bindTouchFaceAdjust();
+      // ✅ iOS音解禁保険
+      unlockAudioOnce();
+
+      app.ticker.add((delta) => {
+        model.update(delta);
+        updateBlink(); // ✅ 自動まばたき
+      });
+
+      snapshotInitialParams();
+
+      initTodoUI();
+      initChatUI();
+      setInterval(maybeNudgeTodo, 60 * 1000);
+
+      const n = getNowInfo();
+      updateBackgroundByTime(n.slot);
+      updateKawaiiClock();
+      sayWithFace((n.slot === "night") ? faceSleepy : faceNormal, `準備できたよ♪ 今日は${n.dateText}、いま${n.timeText}だよ！`);
+      setBgmBtnUI();
+    }
+
+    main().catch(e=>{
+      console.error(e);
+      alert("読み込み失敗。Consoleの赤文字を見てね。");
+    });
+  </script>
+</body>
+</html>
